@@ -1,0 +1,155 @@
+#include <QVideoWidget>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QPainter>
+#include <QMessageBox>
+
+#include "mainwindow.h"
+#include "ui_mainwindow.h"
+
+
+#define SHOT_DURATION 5
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+    , ui(new Ui::MainWindow)
+{
+    ui->setupUi(this);
+
+    ui->progress->setValue(0);
+    ui->btnSave->setEnabled(false);
+
+    mImageCapture = new QImageCapture;
+    mCaptureSession.setImageCapture(mImageCapture);
+
+    mCamera.reset(new QCamera(QMediaDevices::defaultVideoInput()));
+    mCaptureSession.setCamera(mCamera.data());
+    mCaptureSession.setVideoOutput(ui->video);
+
+    connect(mImageCapture, &QImageCapture::imageCaptured, this, &MainWindow::onCaptureImage);
+    mCamera->start();
+
+    ui->video->hide();
+    ui->result->show();
+
+    mImageCapture->capture();
+}
+
+
+void MainWindow::onCaptureImage(int requestId, const QImage &img)
+{
+    Q_UNUSED(requestId);
+
+    QImage resultImage;
+    if( mWidth < 0) {
+        mWidth = img.width() / 100;
+        ui->progress->setMaximum(img.width() / mWidth);
+        ui->result->setMaximumHeight(ui->result->width() * img.height() / img.width());
+        mImage = img;
+    }
+
+    if( isStarted() ){
+        QPainter p1(&mImage);
+        QRect r(mPosition, 0, mWidth, mImage.height());
+        p1.drawImage(r, img, r);
+
+        resultImage = img;
+
+        QPainter p2(&resultImage);
+        r = QRect(0, 0, mPosition + mWidth, mImage.height());
+        p2.drawImage(r, mImage, r);
+        p2.setPen( QPen(QColor(0, 255, 255), mWidth/2) );
+        p2.drawLine( mPosition, 0, mPosition, mImage.height());
+    }else {
+        if( isIdle() ) {
+            resultImage = img;
+        }else {
+            resultImage = mImage;
+        }
+    }
+
+    ui->progress->setValue(mPosition / mWidth);
+    ui->result->setImage(resultImage);
+
+    if( isStarted() ) {
+        if( mPosition < (mImage.width() - mWidth)) {
+            mPosition +=  mWidth;
+        }else {
+            mState = State::Finished;
+            ui->btnStart->setText("Cam On");
+            ui->btnSave->setEnabled(true);
+        }
+    }
+
+    mTimer.singleShot( 50, this, SLOT(onSingleShot()) );
+}
+
+
+
+MainWindow::~MainWindow()
+{
+    delete ui;
+}
+
+bool MainWindow::start()
+{
+    mPosition = 0;
+    if( isIdle() ) {
+        mState = State::Started;
+        ui->btnStart->setText("Stop");
+        ui->progress->setValue(0);
+        ui->progress->setMinimum(0);
+        ui->btnSave->setEnabled(false);
+    } else
+    if( isFinished() ) {
+        mState = State::Idle;
+        ui->btnSave->setEnabled(false);
+        ui->btnStart->setText("Start");
+    } else
+    if( isStarted() ) {
+        mState = State::Finished;
+        ui->btnSave->setEnabled(true);
+        ui->btnStart->setText("Cam On");
+    }
+
+    return true;
+}
+
+
+void MainWindow::on_btnStart_clicked()
+{
+    start();
+}
+
+void MainWindow::onSingleShot()
+{
+    mImageCapture->capture();
+}
+
+
+
+void ResultWidget::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    painter.drawImage( rect(), mImage );
+}
+
+ResultWidget::ResultWidget(QWidget *parent) : QWidget(parent)
+{
+
+}
+
+void ResultWidget::setImage(const QImage &image)
+{
+    mImage = image;
+    update();
+}
+
+
+
+void MainWindow::on_btnSave_clicked()
+{
+    QGuiApplication::clipboard()->setImage(mImage);
+    QMessageBox::information(this, windowTitle(), "Copied to clipboard.");
+}
+
