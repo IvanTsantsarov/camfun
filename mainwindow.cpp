@@ -8,13 +8,18 @@
 #include "ui_mainwindow.h"
 
 
-#define SHOT_DURATION 5
+#define SHOT_INTERVAL 5
+#define SHOT_WIDTH 10
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+
+    mTimerInterval = SHOT_INTERVAL;
+    ui->spinInterval->setValue(SHOT_INTERVAL);
+    ui->spinWidth->setValue(SHOT_WIDTH);
 
     ui->progress->setValue(0);
     ui->btnSave->setEnabled(false);
@@ -40,23 +45,22 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
 {
     Q_UNUSED(requestId);
 
-    QImage resultImage;
-    if( mWidth < 0) {
+
+    if( mImage.width() <= 0) {
         // Allocate image
-        mWidth = img.width() / 100;
         ui->progress->setMaximum(img.width() / mWidth);
         ui->result->setMaximumHeight(ui->result->width() * img.height() / img.width());
         mImage = img;
     }
 
     if( isStarted() ){
+        // Copy to current frame to display
+        QImage resultImage(img);
+
         // Accumulate new frame rectangle with specified mWidth
         QPainter p1(&mImage);
         QRect rectAccu(mPosition, 0, mWidth, mImage.height());
         p1.drawImage(rectAccu, img, rectAccu);
-
-        // Copy to current frame to display
-        resultImage = img;
 
         // Draw accumulated image
         QPainter p2(&resultImage);
@@ -67,22 +71,22 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
         QRect rectOld(0, 0, widthScan, mImage.height());
         p2.drawImage(rectOld, mImage, rectOld);
 
-//        QRect rectNew(widthScan, 0, mImage.width() - widthScan, mImage.height());
-//        p2.drawImage(rectNew, mImage, rectNew);
-
         // Draw scanning line
-        p2.setPen( QPen(QColor(0, 255, 255), mWidth/2) );
+        p2.setPen( QPen(QColor(0, 255, 255), mWidth) );
         p2.drawLine( mPosition, 0, mPosition, mImage.height());
+
+        // Show image
+        ui->result->setImage(resultImage);
     }else {
         if( isIdle() ) {
-            resultImage = img;
+            ui->result->setImage(img);
         }else {
-            resultImage = mImage;
+            ui->result->setImage(mImage);
         }
     }
 
     ui->progress->setValue(mPosition / mWidth);
-    ui->result->setImage(resultImage);
+
 
     if( isStarted() ) {
         if( mPosition < (mImage.width() - mWidth)) {
@@ -94,7 +98,7 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
         }
     }
 
-    mTimer.singleShot( 50, this, SLOT(onSingleShot()) );
+    mTimer.singleShot( mTimerInterval, this, SLOT(onSingleShot()) );
 }
 
 
@@ -106,6 +110,9 @@ MainWindow::~MainWindow()
 
 bool MainWindow::start()
 {
+    mTimerInterval = ui->spinWidth->value();
+    mWidth = ui->spinWidth->value();
+
     mPosition = 0;
     if( isIdle() ) {
         mState = State::Started;
