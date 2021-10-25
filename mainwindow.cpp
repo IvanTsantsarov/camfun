@@ -42,6 +42,7 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
 
     QImage resultImage;
     if( mWidth < 0) {
+        // Allocate image
         mWidth = img.width() / 100;
         ui->progress->setMaximum(img.width() / mWidth);
         ui->result->setMaximumHeight(ui->result->width() * img.height() / img.width());
@@ -49,15 +50,27 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
     }
 
     if( isStarted() ){
+        // Accumulate new frame rectangle with specified mWidth
         QPainter p1(&mImage);
-        QRect r(mPosition, 0, mWidth, mImage.height());
-        p1.drawImage(r, img, r);
+        QRect rectAccu(mPosition, 0, mWidth, mImage.height());
+        p1.drawImage(rectAccu, img, rectAccu);
 
+        // Copy to current frame to display
         resultImage = img;
 
+        // Draw accumulated image
         QPainter p2(&resultImage);
-        r = QRect(0, 0, mPosition + mWidth, mImage.height());
-        p2.drawImage(r, mImage, r);
+
+        // width till scan line
+        int widthScan = mPosition + mWidth;
+
+        QRect rectOld(0, 0, widthScan, mImage.height());
+        p2.drawImage(rectOld, mImage, rectOld);
+
+//        QRect rectNew(widthScan, 0, mImage.width() - widthScan, mImage.height());
+//        p2.drawImage(rectNew, mImage, rectNew);
+
+        // Draw scanning line
         p2.setPen( QPen(QColor(0, 255, 255), mWidth/2) );
         p2.drawLine( mPosition, 0, mPosition, mImage.height());
     }else {
