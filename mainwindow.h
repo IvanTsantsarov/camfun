@@ -8,6 +8,7 @@
 #include <QMediaCaptureSession>
 #include <QMediaDevices>
 #include <QScopedPointer>
+#include <QTransform>
 
 
 QT_BEGIN_NAMESPACE
@@ -50,6 +51,8 @@ class MainWindow : public QMainWindow
     QMediaCaptureSession mCaptureSession;
     QScopedPointer<QCamera> mCamera;
     QTimer mTimer;
+
+    QTransform mTransform;
 
     int mPosition = -1;
     int mWidth = -1;

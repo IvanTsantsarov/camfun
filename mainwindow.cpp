@@ -4,6 +4,8 @@
 #include <QPainter>
 #include <QMessageBox>
 
+#include <QGraphicsColorizeEffect>
+
 #include "mainwindow.h"
 #include "ui_mainwindow.h"
 
@@ -17,6 +19,8 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
 
+    mTransform.scale(-1, 1);
+
     mTimerInterval = SHOT_INTERVAL;
     ui->spinInterval->setValue(SHOT_INTERVAL);
     ui->spinWidth->setValue(SHOT_WIDTH);
@@ -27,9 +31,20 @@ MainWindow::MainWindow(QWidget *parent)
     mImageCapture = new QImageCapture;
     mCaptureSession.setImageCapture(mImageCapture);
 
+
+    // ui->video is hidden
     mCamera.reset(new QCamera(QMediaDevices::defaultVideoInput()));
     mCaptureSession.setCamera(mCamera.data());
     mCaptureSession.setVideoOutput(ui->video);
+
+    QCamera::Features features = mCamera->supportedFeatures();
+    ui->checkColorTemperature->setChecked(features & QCamera::Feature::ColorTemperature);
+    ui->checkCustomFocusPoint->setChecked(features & QCamera::Feature::CustomFocusPoint);
+    ui->checkExposureCompensation->setChecked(features & QCamera::Feature::ExposureCompensation);
+    ui->checkFocusDistance->setChecked(features & QCamera::Feature::FocusDistance);
+    ui->checkIsoSensitivity->setChecked(features & QCamera::Feature::IsoSensitivity);
+    ui->checkManualExposureTime->setChecked(features & QCamera::Feature::ManualExposureTime);
+
 
     connect(mImageCapture, &QImageCapture::imageCaptured, this, &MainWindow::onCaptureImage);
     mCamera->start();
@@ -45,22 +60,26 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
 {
     Q_UNUSED(requestId);
 
-
+    // Allocate image and initialize progress bar
     if( mImage.width() <= 0) {
-        // Allocate image
         ui->progress->setMaximum(img.width() / mWidth);
         ui->result->setMaximumHeight(ui->result->width() * img.height() / img.width());
-        mImage = img;
+        mImage = img.transformed(mTransform);
+
+        QSize res = img.size();
+        ui->labelFormat->setText( QString("%1x%2").arg(res.width()).arg(res.height()) );
+
+        ui->result->setMinimumHeight(ui->result->width() * res.height() / res.width() );
     }
 
     if( isStarted() ){
         // Copy to current frame to display
-        QImage resultImage(img);
+        QImage resultImage(img.transformed(mTransform));
 
         // Accumulate new frame rectangle with specified mWidth
         QPainter p1(&mImage);
         QRect rectAccu(mPosition, 0, mWidth, mImage.height());
-        p1.drawImage(rectAccu, img, rectAccu);
+        p1.drawImage(rectAccu, resultImage, rectAccu);
 
         // Draw accumulated image
         QPainter p2(&resultImage);
@@ -79,7 +98,7 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
         ui->result->setImage(resultImage);
     }else {
         if( isIdle() ) {
-            ui->result->setImage(img);
+            ui->result->setImage(img.transformed(mTransform));
         }else {
             ui->result->setImage(mImage);
         }
@@ -100,8 +119,6 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
 
     mTimer.singleShot( mTimerInterval, this, SLOT(onSingleShot()) );
 }
-
-
 
 MainWindow::~MainWindow()
 {

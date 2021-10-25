@@ -1,0 +1,10 @@
+QCameraFormat currentFormat = mCamera->cameraFormat();
+const QVideoFrameFormat::PixelFormat currentPixelFormat = currentFormat.pixelFormat();
+QList<QCameraFormat> formats = mCamera->cameraDevice().videoFormats();
+foreach( const QCameraFormat& format, formats) {
+    if( currentPixelFormat != format.pixelFormat() ) {
+        continue;
+    }
+    QSize res = format.resolution();
+    ui->comboRes->addItem( QString("%1x%2x%3").arg(res.width()).arg(res.height()).arg(format.pixelFormat()) );
+}
