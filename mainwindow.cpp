@@ -69,6 +69,7 @@ void MainWindow::onCaptureImage(int requestId, const QImage &img)
         QSize res = img.size();
         ui->labelFormat->setText( QString("%1x%2").arg(res.width()).arg(res.height()) );
 
+        ui->result->setMinimumWidth(ui->result->width() );
         ui->result->setMinimumHeight(ui->result->width() * res.height() / res.width() );
     }
 
